@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Posizione</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b1410">
+<style>
+  :root{
+    --bg-deep:#0b1410;
+    --bg-panel:#0f1d16;
+    --line:#1d3327;
+    --phosphor:#7fffa0;
+    --phosphor-dim:#3f7a55;
+    --amber:#f2a341;
+    --paper:#e8efe7;
+    --paper-dim:#8aa294;
+    --danger:#ff6b5e;
+    --mono: "JetBrains Mono","SF Mono","Consolas",monospace;
+    --serif: "Iowan Old Style","Georgia",serif;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{
+    background:var(--bg-deep);
+    color:var(--paper);
+    font-family:var(--mono);
+    min-height:100vh;
+    overscroll-behavior:none;
+  }
+  body{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+    min-height:100vh;
+  }
+  .instrument{
+    width:100%;
+    max-width:460px;
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+  }
+
+  /* Header / wordmark */
+  .head{
+    display:flex;
+    justify-content:space-between;
+    align-items:baseline;
+    border-bottom:1px solid var(--line);
+    padding-bottom:10px;
+  }
+  .head .mark{
+    font-family:var(--serif);
+    font-size:20px;
+    letter-spacing:0.04em;
+    color:var(--paper);
+  }
+  .head .mark em{ color:var(--phosphor); font-style:normal; }
+  .head .clock{
+    font-size:12px;
+    color:var(--paper-dim);
+    letter-spacing:0.08em;
+  }
+
+  /* Status line */
+  .status{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-size:12px;
+    letter-spacing:0.06em;
+    color:var(--paper-dim);
+    text-transform:uppercase;
+  }
+  .status .dot{
+    width:8px; height:8px; border-radius:50%;
+    background:var(--phosphor-dim);
+    box-shadow:0 0 0 0 rgba(127,255,160,0.6);
+  }
+  .status.live .dot{
+    background:var(--phosphor);
+    animation: pulse 2s infinite;
+  }
+  .status.error .dot{ background:var(--danger); animation:none; }
+  @keyframes pulse{
+    0%{ box-shadow:0 0 0 0 rgba(127,255,160,0.45); }
+    70%{ box-shadow:0 0 0 8px rgba(127,255,160,0); }
+    100%{ box-shadow:0 0 0 0 rgba(127,255,160,0); }
+  }
+
+  /* Coordinate readout */
+  .readout{
+    background:var(--bg-panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:22px 18px;
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:18px 14px;
+    position:relative;
+  }
+  .readout::before{
+    content:"";
+    position:absolute; inset:0;
+    background:repeating-linear-gradient(
+      to bottom,
+      rgba(127,255,160,0.025) 0px,
+      rgba(127,255,160,0.025) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    pointer-events:none;
+    border-radius:4px;
+  }
+  .field{ position:relative; z-index:1; }
+  .field.full{ grid-column:1 / -1; }
+  .field .label{
+    font-size:10px;
+    letter-spacing:0.12em;
+    text-transform:uppercase;
+    color:var(--paper-dim);
+    margin-bottom:4px;
+  }
+  .field .value{
+    font-size:22px;
+    color:var(--phosphor);
+    letter-spacing:0.01em;
+    line-height:1.15;
+    word-break:break-all;
+  }
+  .field .value.amber{ color:var(--amber); }
+  .field .value .unit{
+    font-size:13px;
+    color:var(--paper-dim);
+    margin-left:4px;
+  }
+  .field.full .value{ font-size:17px; }
+
+  /* Accuracy ring meter */
+  .meter-row{
+    display:flex;
+    align-items:center;
+    gap:14px;
+    font-size:11px;
+    color:var(--paper-dim);
+    z-index:1;
+    position:relative;
+  }
+  .meter-track{
+    flex:1;
+    height:5px;
+    background:var(--line);
+    border-radius:3px;
+    overflow:hidden;
+  }
+  .meter-fill{
+    height:100%;
+    background:var(--phosphor-dim);
+    width:0%;
+    transition:width 0.4s ease;
+  }
+
+  /* Map */
+  .map-frame{
+    border:1px solid var(--line);
+    border-radius:4px;
+    overflow:hidden;
+    height:280px;
+    position:relative;
+    background:var(--bg-panel);
+  }
+  #map{ width:100%; height:100%; }
+  .map-frame .frame-label{
+    position:absolute;
+    top:8px; left:8px;
+    font-size:10px;
+    letter-spacing:0.1em;
+    text-transform:uppercase;
+    background:rgba(11,20,16,0.75);
+    color:var(--paper-dim);
+    padding:3px 7px;
+    border-radius:3px;
+    z-index:5;
+    pointer-events:none;
+  }
+
+  /* Log */
+  .log{
+    border:1px solid var(--line);
+    border-radius:4px;
+    background:var(--bg-panel);
+    max-height:120px;
+    overflow-y:auto;
+    font-size:11px;
+    color:var(--paper-dim);
+  }
+  .log .entry{
+    padding:7px 12px;
+    border-bottom:1px solid var(--line);
+    display:flex;
+    justify-content:space-between;
+    gap:10px;
+  }
+  .log .entry:last-child{ border-bottom:none; }
+  .log .entry .t{ color:var(--phosphor-dim); flex-shrink:0; }
+  .log .entry .d{ text-align:right; }
+
+  /* Controls */
+  .controls{
+    display:flex;
+    gap:10px;
+  }
+  button{
+    flex:1;
+    font-family:var(--mono);
+    font-size:12px;
+    letter-spacing:0.08em;
+    text-transform:uppercase;
+    padding:13px 10px;
+    border-radius:4px;
+    border:1px solid var(--line);
+    background:transparent;
+    color:var(--paper);
+    cursor:pointer;
+    transition:border-color 0.2s, color 0.2s;
+  }
+  button:focus-visible{
+    outline:2px solid var(--phosphor);
+    outline-offset:2px;
+  }
+  button.primary{
+    background:var(--phosphor);
+    color:#06140a;
+    border-color:var(--phosphor);
+    font-weight:600;
+  }
+  button.primary:active{ background:var(--phosphor-dim); }
+  button:not(.primary):hover{ border-color:var(--phosphor-dim); color:var(--phosphor); }
+  button:disabled{ opacity:0.4; cursor:default; }
+
+  .footnote{
+    font-size:10px;
+    color:var(--paper-dim);
+    text-align:center;
+    line-height:1.5;
+    padding-top:4px;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .status.live .dot{ animation:none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="instrument">
+
+  <div class="head">
+    <div class="mark"><em>POS</em>IZIONE</div>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+
+  <div class="status" id="status">
+    <span class="dot"></span>
+    <span id="statusText">In attesa di avvio</span>
+  </div>
+
+  <div class="readout">
+    <div class="field">
+      <div class="label">Latitudine</div>
+      <div class="value" id="lat">—</div>
+    </div>
+    <div class="field">
+      <div class="label">Longitudine</div>
+      <div class="value" id="lon">—</div>
+    </div>
+    <div class="field">
+      <div class="label">Altitudine</div>
+      <div class="value amber" id="alt">—<span class="unit">m</span></div>
+    </div>
+    <div class="field">
+      <div class="label">Velocità</div>
+      <div class="value amber" id="speed">—<span class="unit">km/h</span></div>
+    </div>
+    <div class="field full">
+      <div class="label">Precisione orizzontale</div>
+      <div class="meter-row">
+        <span id="accText">— m</span>
+        <div class="meter-track"><div class="meter-fill" id="accFill"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="map-frame">
+    <div class="frame-label">Mappa</div>
+    <div id="map"></div>
+  </div>
+
+  <div class="log" id="log"></div>
+
+  <div class="controls">
+    <button class="primary" id="startBtn">Avvia localizzazione</button>
+    <button id="copyBtn" disabled>Copia coordinate</button>
+  </div>
+
+  <div class="footnote">
+    I dati restano sul telefono: nessuna posizione viene inviata altrove.<br>
+    Per il segnale migliore, usa l'app all'aperto o vicino a una finestra.
+  </div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  /* Restyle Leaflet to match the instrument palette */
+  .leaflet-container{ background:#0f1d16 !important; font-family: var(--mono); }
+  .leaflet-control-attribution{
+    background:rgba(11,20,16,0.7) !important;
+    color:#8aa294 !important;
+    font-size:9px !important;
+  }
+  .leaflet-control-attribution a{ color:#8aa294 !important; }
+  .leaflet-control-zoom a{
+    background:#0f1d16 !important;
+    color:#e8efe7 !important;
+    border-color:#1d3327 !important;
+  }
+  .pulse-marker{
+    width:16px; height:16px;
+    border-radius:50%;
+    background:rgba(127,255,160,0.25);
+    border:2px solid #7fffa0;
+    box-shadow:0 0 12px rgba(127,255,160,0.6);
+  }
+</style>
+<script>
+  // ---- Clock ----
+  function tickClock(){
+    const now = new Date();
+    document.getElementById('clock').textContent = now.toLocaleTimeString('it-IT');
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+
+  // ---- Elements ----
+  const statusEl = document.getElementById('status');
+  const statusText = document.getElementById('statusText');
+  const latEl = document.getElementById('lat');
+  const lonEl = document.getElementById('lon');
+  const altEl = document.getElementById('alt');
+  const speedEl = document.getElementById('speed');
+  const accText = document.getElementById('accText');
+  const accFill = document.getElementById('accFill');
+  const startBtn = document.getElementById('startBtn');
+  const copyBtn = document.getElementById('copyBtn');
+  const logEl = document.getElementById('log');
+
+  let watchId = null;
+  let map = null;
+  let marker = null;
+  let accCircle = null;
+  let lastCoords = null;
+
+  function setStatus(state, text){
+    statusEl.className = 'status ' + state;
+    statusText.textContent = text;
+  }
+
+  function addLog(lat, lon, acc){
+    const time = new Date().toLocaleTimeString('it-IT');
+    const entry = document.createElement('div');
+    entry.className = 'entry';
+    entry.innerHTML = `<span class="t">${time}</span><span class="d">${lat.toFixed(5)}, ${lon.toFixed(5)} · ±${Math.round(acc)}m</span>`;
+    logEl.prepend(entry);
+    // keep last 12 entries
+    while(logEl.children.length > 12){ logEl.removeChild(logEl.lastChild); }
+  }
+
+  function initMap(lat, lon){
+    map = L.map('map', {
+      zoomControl:true,
+      attributionControl:true
+    }).setView([lat, lon], 16);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '© OpenStreetMap'
+    }).addTo(map);
+
+    const icon = L.divIcon({ className:'pulse-marker', iconSize:[16,16] });
+    marker = L.marker([lat, lon], {icon}).addTo(map);
+    accCircle = L.circle([lat, lon], {
+      radius: 30,
+      color:'#7fffa0',
+      weight:1,
+      fillColor:'#7fffa0',
+      fillOpacity:0.08
+    }).addTo(map);
+  }
+
+  function updateMap(lat, lon, acc){
+    if(!map){ initMap(lat, lon); return; }
+    marker.setLatLng([lat, lon]);
+    accCircle.setLatLng([lat, lon]);
+    accCircle.setRadius(acc);
+    map.panTo([lat, lon]);
+  }
+
+  function metersAccuracyToPercent(acc){
+    // 0m -> 100%, 100m+ -> ~10%, inverse-ish scale
+    const pct = Math.max(8, Math.min(100, 100 - (acc / 1.5)));
+    return pct;
+  }
+
+  function handlePosition(pos){
+    const { latitude, longitude, altitude, speed, accuracy } = pos.coords;
+
+    setStatus('live', 'Segnale attivo');
+    latEl.textContent = latitude.toFixed(6) + '°';
+    lonEl.textContent = longitude.toFixed(6) + '°';
+    altEl.innerHTML = (altitude !== null ? Math.round(altitude) : '—') + '<span class="unit">m</span>';
+    speedEl.innerHTML = (speed !== null && speed !== undefined ? Math.round(speed * 3.6) : '—') + '<span class="unit">km/h</span>';
+
+    accText.textContent = Math.round(accuracy) + ' m';
+    accFill.style.width = metersAccuracyToPercent(accuracy) + '%';
+
+    updateMap(latitude, longitude, accuracy);
+    addLog(latitude, longitude, accuracy);
+
+    lastCoords = { lat: latitude, lon: longitude };
+    copyBtn.disabled = false;
+  }
+
+  function handleError(err){
+    setStatus('error', 'Errore: ' + (err.message || 'posizione non disponibile'));
+  }
+
+  function startWatching(){
+    if(!('geolocation' in navigator)){
+      setStatus('error', 'Geolocalizzazione non supportata su questo browser');
+      return;
+    }
+    setStatus('live', 'Ricerca segnale…');
+    startBtn.textContent = 'Interrompi';
+    startBtn.classList.remove('primary');
+
+    watchId = navigator.geolocation.watchPosition(handlePosition, handleError, {
+      enableHighAccuracy: true,
+      maximumAge: 1000,
+      timeout: 15000
+    });
+  }
+
+  function stopWatching(){
+    if(watchId !== null){
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+    }
+    setStatus('', 'In pausa');
+    startBtn.textContent = 'Avvia localizzazione';
+    startBtn.classList.add('primary');
+  }
+
+  startBtn.addEventListener('click', () => {
+    if(watchId === null){
+      startWatching();
+    } else {
+      stopWatching();
+    }
+  });
+
+  copyBtn.addEventListener('click', () => {
+    if(!lastCoords) return;
+    const text = `${lastCoords.lat.toFixed(6)}, ${lastCoords.lon.toFixed(6)}`;
+    navigator.clipboard.writeText(text).then(() => {
+      const original = copyBtn.textContent;
+      copyBtn.textContent = 'Copiato ✓';
+      setTimeout(() => { copyBtn.textContent = original; }, 1500);
+    });
+  });
+
+  // Register service worker for installability (PWA)
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  }
+</script>
+</body>
+</html>
